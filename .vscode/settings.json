@@ -1,0 +1,4 @@
+{
+    "ros.distro": "humble",
+    "cmake.sourceDirectory": "/home/faps_ubuntu22/virero/ros-humble-ros1-bridge-builder/zed-ros-interfaces"
+}

@@ -1,0 +1,4 @@
+topics:
+  - topic_name: "/zed_multi/zed2i_sia20/zed_nodelet_sia20/left/image_rect_color"  # Topic name should be same on both ROS and ROS2 sides
+    type: "sensor_msgs/msg/Image"  # Type should match what is used on the ROS2 side
+    queue_size: 1  # Queue size

@@ -169,18 +169,33 @@ RUN if [[ "$ADD_grid_map" = "1" ]]; then                                        
 #   See https://github.com/ros2/ros1_bridge/blob/master/doc/index.rst
 ######################################
 RUN if [[ "$ADD_example_custom_msgs" = "1" ]]; then                     \
-      git clone https://github.com/TommyChangUMD/custom_msgs.git;       \
+      mkdir -p /ros1_ws/src;                                            \
+      cd /ros1_ws/src;                                                  \
+      git clone https://github.com/stereolabs/zed-ros-interfaces.git ./zed_interfaces_ros1;       \
+      mkdir -p /ros2_ws/src;                                            \
+      cd /ros2_ws/src;                                                  \
+      git clone https://github.com/stereolabs/zed-ros2-interfaces.git ./zed_interfaces_ros2;       \
+      cd ..;                                                            \
       #                                                                 \
       # Compile for ROS1:                                               \
       #                                                                 \
-      cd /custom_msgs/custom_msgs_ros1;                                 \
+      cd /ros1_ws;                                 \
       unset ROS_DISTRO;                                                 \
-      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;        \
+      # rosdep install --from-paths . --ignore-src -r -y;                 \
+      # time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;        \
+      time catkin_make_isolated --install -DCMAKE_BUILD_TYPE=Release;                      \
+    fi
+
+RUN if [[ "$ADD_example_custom_msgs" = "1" ]]; then                     \
       #                                                                 \
       # Compile for ROS2:                                               \
       #                                                                 \
-      cd /custom_msgs/custom_msgs_ros2;                                 \
+      cd /ros2_ws/src/zed_interfaces_ros2;                                 \
+      git checkout e71933fb4a43be99c6174ac7bfaba02afc152beb;            \
+      cd /ros2_ws;                                 \
       source /opt/ros/humble/setup.bash;                                \
+      # rosdep update;                                                    \
+      # rosdep install --from-paths . --ignore-src -r -y;                 \
       time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;        \
     fi
 
@@ -225,9 +240,9 @@ RUN                                                                             
     #                                                                                           \
     if [[ "$ADD_example_custom_msgs" = "1" ]]; then                                             \
       # Apply ROS1 package overlay                                                              \
-      source /custom_msgs/custom_msgs_ros1/install/setup.bash;                                  \
+      source /ros1_ws/install_isolated/setup.bash;                                  \
       # Apply ROS2 package overlay                                                              \
-      source /custom_msgs/custom_msgs_ros2/install/setup.bash;                                  \
+      source /ros2_ws/install/setup.bash;                                  \
     fi;                                                                                         \
     #                                                                                           \
     if [[ "$ADD_octomap_msgs" = "1" ]]; then                                                    \
