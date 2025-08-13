@@ -96,16 +96,20 @@ ARG ADD_ros_tutorials=1
 ARG ADD_grid_map=0
 
 # for a custom message example
-ARG ADD_example_custom_msgs=0
+ARG ADD_custom_msgs=1
 
 # for octomap
 ARG ADD_octomap_msgs=0
 
+# for custom action mapping (bridge_mapping)
+ARG ADD_custom_action_mapping=1
+
 # sanity check:
 RUN echo "ADD_ros_tutorials         = '$ADD_ros_tutorials'"
 RUN echo "ADD_grid_map              = '$ADD_grid_map'"
-RUN echo "ADD_example_custom_msgs   = '$ADD_example_custom_msgs'"
+RUN echo "ADD_custom_msgs           = '$ADD_custom_msgs'"
 RUN echo "ADD_octomap_msgs          = '$ADD_octomap_msgs'"
+RUN echo "ADD_custom_action_mapping = '$ADD_custom_action_mapping'"
 
 ###########################
 # 6.1) Add ROS1 ros_tutorials messages and services
@@ -114,6 +118,13 @@ RUN echo "ADD_octomap_msgs          = '$ADD_octomap_msgs'"
 RUN if [[ "$ADD_ros_tutorials" = "1" ]]; then                                           \
       git clone -b noetic-devel --depth=1 https://github.com/ros/ros_tutorials.git;     \
       cd ros_tutorials;                                                                 \
+      unset ROS_DISTRO;                                                                 \
+      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;                        \
+      # for actionlib_tutorials \
+      cd ..; \
+      source ros_tutorials/install/setup.bash;                                                  \
+      git clone -b fuerte-devel --depth=1 https://github.com/ros/common_tutorials.git;     \
+      cd common_tutorials;                                                                 \
       unset ROS_DISTRO;                                                                 \
       time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;                        \
     fi
@@ -163,25 +174,23 @@ RUN if [[ "$ADD_grid_map" = "1" ]]; then                                        
     fi
 
 ######################################
-# 6.3) Compile custom message (code provided by Codaero)
-#   Note1: Make sure the package name ends with "_msgs".
-#   Note2: Use the same package name for both ROS1 and ROS2.
-#   See https://github.com/ros2/ros1_bridge/blob/master/doc/index.rst
+# 6.3) Compile industrial_core messages
 ######################################
-RUN if [[ "$ADD_example_custom_msgs" = "1" ]]; then                     \
-      git clone https://github.com/TommyChangUMD/custom_msgs.git;       \
-      #                                                                 \
-      # Compile for ROS1:                                               \
-      #                                                                 \
-      cd /custom_msgs/custom_msgs_ros1;                                 \
-      unset ROS_DISTRO;                                                 \
-      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;        \
-      #                                                                 \
-      # Compile for ROS2:                                               \
-      #                                                                 \
-      cd /custom_msgs/custom_msgs_ros2;                                 \
-      source /opt/ros/humble/setup.bash;                                \
-      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;        \
+RUN if [[ "$ADD_custom_msgs" = "1" ]]; then \
+      # Add industrial_core ROS1 messages \
+      cd /; \
+      git clone --depth=1 -b melodic-devel https://github.com/ros-industrial/industrial_core.git industrial_core_ros1; \
+      cd /industrial_core_ros1; \
+      rm -r industrial_trajectory_filters industrial_robot_client industrial_core industrial_deprecated; \
+      rm -r industrial_robot_simulator industrial_utils simple_message; \
+      unset ROS_DISTRO; \
+      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release; \
+      # Add industrial_core ROS2 messages \
+      cd /; \
+      git clone --depth=1 -b ros2_msgs_only https://github.com/ros-industrial/industrial_core.git industrial_core_ros2; \
+      cd /industrial_core_ros2; \
+      source /opt/ros/humble/setup.bash; \
+      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release; \
     fi
 
 
@@ -194,6 +203,30 @@ RUN if [[ "$ADD_octomap_msgs" = "1" ]]; then                                    
     unset ROS_DISTRO;                                                           \
     time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release;                  \
 fi
+
+###########################
+# 6.5) Add bridge_mapping for custom action mapping for moveit and control_msgs
+###########################
+RUN if [[ "$ADD_custom_action_mapping" = "1" ]]; then \
+      cd /; \
+      git clone --depth=1 -b kinetic-devel https://github.com/ros-controls/control_msgs.git control_msgs_ros1; \
+      cd /control_msgs_ros1; \
+      unset ROS_DISTRO; \
+      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release; \
+      # mapping and ros 2 control_msgs
+      cd /; \
+      git clone --depth=1 -b humble https://github.com/ros-controls/control_msgs.git control_msgs_ros2; \
+      cd /control_msgs_ros2; \
+      unset ROS_DISTRO; \
+      source /opt/ros/humble/setup.bash; \
+      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release; \
+      mkdir -p /custom_action/src; \
+      cd /custom_action/src; \
+      git clone --depth=1 https://github.com/smith-doug/bridge_mapping.git; \
+      cd /custom_action; \
+      source /opt/ros/humble/setup.bash; \
+      time colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release; \
+    fi
 
 ###########################
 # 7.) Compile ros1_bridge
@@ -210,8 +243,10 @@ RUN                                                                             
     if [[ "$ADD_ros_tutorials" = "1" ]]; then                                                   \
       # Apply ROS1 package overlay                                                              \
       source ros_tutorials/install/setup.bash;                                                  \
+      source common_tutorials/install/setup.bash;                                                  \
       # Apply ROS2 package overlay                                                              \
       apt-get -y install ros-humble-example-interfaces;                                         \
+      apt-get -y install ros-humble-action-tutorials-cpp ros-humble-action-tutorials-interfaces ros-humble-action-tutorials-py ;                                         \
       source /opt/ros/humble/setup.bash;                                                        \
     fi;                                                                                         \
     #                                                                                           \
@@ -223,12 +258,10 @@ RUN                                                                             
       source /opt/ros/humble/setup.bash;                                                        \
     fi;                                                                                         \
     #                                                                                           \
-    if [[ "$ADD_example_custom_msgs" = "1" ]]; then                                             \
-      # Apply ROS1 package overlay                                                              \
-      source /custom_msgs/custom_msgs_ros1/install/setup.bash;                                  \
-      # Apply ROS2 package overlay                                                              \
-      source /custom_msgs/custom_msgs_ros2/install/setup.bash;                                  \
-    fi;                                                                                         \
+    if [[ "$ADD_custom_msgs" = "1" ]]; then \
+      source /industrial_core_ros1/install/setup.bash; \
+      source /industrial_core_ros2/install/setup.bash; \
+    fi; \
     #                                                                                           \
     if [[ "$ADD_octomap_msgs" = "1" ]]; then                                                    \
       # Apply ROS1 package overlay                                                              \
@@ -237,6 +270,12 @@ RUN                                                                             
       apt-get -y install ros-humble-octomap-msgs;                                               \
       source /opt/ros/humble/setup.bash;                                                        \
     fi;                                                                                         \
+    # Source overlays for mapping and industrial messages if present
+    if [[ "$ADD_custom_action_mapping" = "1" ]]; then \
+      source /control_msgs_ros1/install/setup.bash; \
+      source /control_msgs_ros2/install/setup.bash; \
+      source /custom_action/install/setup.bash; \
+    fi; \
     #                                                                                           \
     #-------------------------------------                                                      \
     # Finally, build the Bridge                                                                 \
